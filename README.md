@@ -1,11 +1,11 @@
-# Support Inbox Automation (n8n + Claude)
+# Support Inbox Automation (n8n + LLMs via OpenRouter)
 
 Two n8n workflows for the customer-support team of a multi-vendor marketplace that sells
 vitamins and supplements. One order can ship in several parcels from different vendors, which
 is where most support messages come from. All data here is made up.
 
 1. **Support Inbox** (`workflows/support-inbox.json`). A webhook receives a customer message
-   (email, WhatsApp, web form). The workflow removes personal data, has Claude sort the message
+   (email, WhatsApp, web form). The workflow removes personal data, has an LLM sort the message
    into a fixed JSON format (category, priority, sentiment, suggested action), checks the
    answer, and sends it on: urgent messages and anything uncertain go to Slack for a person,
    the rest go to the support queue. Reports of a reaction to a product always go to a person.
@@ -19,11 +19,11 @@ is where most support messages come from. All data here is made up.
 
 ```
 POST /webhook/support-intake
-  → Validate & Redact ─┬─ ok ──→ Claude (JSON schema, 3 retries) → Parse & Route ─┬─ urgent / human_review → Slack → respond
+  → Validate & Redact ─┬─ ok ──→ LLM (JSON schema, 3 retries) ──→ Parse & Route ─┬─ urgent / human_review → Slack → respond
                        │                                                           └─ queue ────────────────────────→ respond
                        └─ rejected / duplicate ──────────────────────────────────────────────────────────────────────→ respond
 
-POST /webhook/reply-draft  →  AI Agent (Claude) ⇄ get_order, get_policy  →  respond with draft
+POST /webhook/reply-draft  →  AI Agent (Claude Opus) ⇄ get_order, get_policy  →  respond with draft
 ```
 
 ## What it handles
@@ -31,29 +31,33 @@ POST /webhook/reply-draft  →  AI Agent (Claude) ⇄ get_order, get_policy  →
 - **Personal data never reaches the LLM.** The customer's name, email and phone from the
   payload, plus card numbers, IBANs, Emirates IDs, emails, phone numbers and street addresses in
   the text, are replaced with tags before the API call. Tests check this.
-- **Fixed output format.** The model must answer in a JSON schema (`output_config.format`). The
+- **Fixed output format.** The model must answer in a strict JSON schema (`response_format`), and
+  `provider.require_parameters` keeps OpenRouter from routing to a provider that ignores it. The
   parse step still checks it, and a refusal, a cut-off answer, an unknown category or confidence
   under 0.7 goes to a person instead of being trusted.
-- **Retries and duplicates.** The Claude call retries 3 times. A message ID is recorded only
+- **Retries and duplicates.** The LLM call retries 3 times. A message ID is recorded only
   after it has been handled, so a message delivered twice is skipped and a failed one can be
   retried.
 - **Webhook auth.** Both webhooks need a header token.
 - **A person in the loop.** Nothing is sent to a customer automatically; health complaints
   always go to a person.
-- **Model choice.** Sorting uses `claude-haiku-5-5` at low effort: a short message into fixed
-  categories doesn't need a big model, and it costs about 1/40 of Opus. The reply agent uses
-  `claude-opus-5`, because writing a correct reply from order data is harder.
+- **Model choice.** All model calls go through [OpenRouter](https://openrouter.ai), so a model is
+  one string to change. Sorting uses `anthropic/claude-haiku-5.5` at low effort: a short message
+  into fixed categories doesn't need a big model, and it costs a small fraction of Opus. If it
+  errors or is down, OpenRouter falls back to `google/gemini-3.8-flash`, and the result records
+  which model answered. The reply agent uses `anthropic/claude-opus-5.5`, because writing a
+  correct reply from order data is harder.
 
 ## Run it
 
-Needs Node.js 20 or 22 and an Anthropic API key (console.anthropic.com → API keys).
+Needs Node.js 20 or 22 and an OpenRouter API key (openrouter.ai → Keys).
 
 ```sh
 npx n8n@1.123                 # opens http://localhost:5678, create the owner account
 ```
 
 1. **Credentials** (Overview → Credentials → Create):
-   - *Anthropic* credential: paste the API key.
+   - *OpenRouter* credential: paste the API key.
    - *Header Auth* credential named `Webhook token`: name `X-Webhook-Token`, value a long random string.
 2. **Import** each file in `workflows/` (Create workflow → ⋯ → Import from File). Open each
    node with a red warning and pick the credential.

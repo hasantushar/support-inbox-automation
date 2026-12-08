@@ -45,25 +45,21 @@
     },
     {
       "parameters": {
-        "model": {
-          "__rl": true,
-          "mode": "id",
-          "value": "claude-opus-5"
-        },
+        "model": "anthropic/claude-opus-5.5",
         "options": {}
       },
       "id": "00000000-0000-4000-8000-000000000014",
-      "name": "Claude",
-      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
-      "typeVersion": 1.3,
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
       "position": [
         180,
         220
       ],
       "credentials": {
-        "anthropicApi": {
+        "openRouterApi": {
           "id": "REPLACE",
-          "name": "Anthropic"
+          "name": "OpenRouter"
         }
       }
     },
@@ -140,7 +136,7 @@
         ]
       ]
     },
-    "Claude": {
+    "OpenRouter Chat Model": {
       "ai_languageModel": [
         [
           {

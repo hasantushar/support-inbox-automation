@@ -18,9 +18,10 @@ function run(name, items, { staticData = {}, upstream = [] } = {}) {
 }
 const validate = (f, opts) => run('Validate & Redact', [{ body: sample(f) }], opts)[0].json;
 
-const llm = (obj, stop_reason = 'end_turn') => ({
-  stop_reason,
-  content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(obj) }],
+// OpenRouter chat-completions response; `model` is whichever model in the list answered.
+const llm = (obj, finish_reason = 'stop', model = 'anthropic/claude-haiku-5.5') => ({
+  model,
+  choices: [{ finish_reason, message: { role: 'assistant', content: JSON.stringify(obj) } }],
 });
 const good = { category: 'payment_issue', priority: 'urgent', sentiment: 'negative', suggested_action: 'Reverse the duplicate charge.', confidence: 0.93 };
 
@@ -59,6 +60,14 @@ test('skips messages already processed, retries ones that failed', () => {
   assert.deepEqual(staticData.ids, ['wa-0001']); // validation alone does not mark it seen
 });
 
+test('asks OpenRouter for a strict JSON schema, with a fallback model', () => {
+  const { request } = validate('delayed-parcel.json');
+  assert.ok(request.models.length >= 2);
+  assert.equal(request.response_format.json_schema.strict, true);
+  assert.equal(request.provider.require_parameters, true); // never route to a provider that ignores the schema
+  assert.equal(request.messages[0].role, 'system');
+});
+
 const upstream = [{ message_id: 'm-9', order_id: 'ORD-9', channel: 'email', redacted_text: 'x' }];
 const route = (res) => run('Parse & Route', [res], { upstream })[0].json;
 
@@ -68,6 +77,10 @@ test('confident urgent answer routes to urgent and marks message seen', () => {
   assert.equal(out.json.route, 'urgent');
   assert.equal(out.json.redacted_text, 'x'); // passed on for the reply agent
   assert.deepEqual(staticData.ids, ['m-9']);
+});
+
+test('records which model answered, so fallbacks are visible', () => {
+  assert.equal(route(llm(good, 'stop', 'google/gemini-3.8-flash')).model, 'google/gemini-3.8-flash');
 });
 
 test('normal priority routes to queue', () => {
@@ -80,11 +93,13 @@ test('adverse reactions always go to a person, however confident', () => {
   assert.match(out.result.review_reason, /adverse/);
 });
 
-test('low confidence, refusal, bad JSON and unknown category go to human review', () => {
+test('low confidence, refusal, cut-off, bad JSON, error and unknown category go to human review', () => {
   const cases = [
     llm({ ...good, confidence: 0.4 }),
-    llm(good, 'refusal'),
-    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'not json' }] },
+    { choices: [{ finish_reason: 'stop', message: { content: null, refusal: 'I can\'t help with that.' } }] },
+    llm(good, 'length'),
+    { choices: [{ finish_reason: 'stop', message: { content: 'not json' } }] },
+    { error: { code: 502, message: 'all models failed' } },
     llm({ ...good, category: 'made_up' }),
   ];
   for (const res of cases) {
