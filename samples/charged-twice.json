@@ -1,0 +1,7 @@
+{
+  "message_id": "em-0002",
+  "order_id": "ORD-50122",
+  "channel": "email",
+  "customer": { "name": "Omar Haddad", "email": "omar.h@example.com", "phone": "+971 55 987 6543" },
+  "text": "I was charged AED 249 twice for ORD-50122 on my card 4111 1111 1111 1111. Please refund one to my account AE07 0331 2345 6789 0123 456 today or I will dispute it with the bank. Omar Haddad, omar.h@example.com"
+}

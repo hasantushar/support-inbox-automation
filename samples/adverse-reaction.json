@@ -1,0 +1,7 @@
+{
+  "message_id": "web-0003",
+  "order_id": "ORD-50123",
+  "channel": "web",
+  "customer": { "name": "Lina Park", "email": "lina.park@example.com", "phone": "052 444 7788" },
+  "text": "Since I started the ashwagandha from order ORD-50123 I've had a rash and a racing heart. Is this normal? Emirates ID 784-1990-1234567-1 if you need it."
+}

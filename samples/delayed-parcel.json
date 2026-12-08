@@ -1,0 +1,7 @@
+{
+  "message_id": "wa-0001",
+  "order_id": "ORD-50121",
+  "channel": "whatsapp",
+  "customer": { "name": "Sara Khan", "email": "sara.khan@example.com", "phone": "+971 50 123 4567" },
+  "text": "Hi, this is Sara Khan. I only got the Vitamin D from order ORD-50121, where is the magnesium?? It was supposed to come on the 3rd. Deliver to Villa 14 Al Barsha 2, Dubai. Call me on +971 50 123 4567."
+}

@@ -1,0 +1,177 @@
+{
+  "name": "Reply Draft Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reply-draft",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "reply-draft",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE",
+          "name": "Webhook token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Order: {{ $json.body.order_id }}\n\nCustomer message (redacted):\n{{ $json.body.redacted_text }}",
+        "options": {
+          "systemMessage": "You draft replies to customer messages for a multi-vendor marketplace that sells vitamins and supplements. A support agent reviews every draft before it is sent.\n\nYou get an order ID and the customer's message, with personal details redacted.\n1. Call get_order with the order ID.\n2. Call get_policy for each policy topic the message touches (returns, refunds, delivery, cancellation, health).\n3. Write a short, friendly reply that answers the customer with the facts from the order and the policy. Use [CUSTOMER NAME] as the greeting placeholder. Never promise anything the policy doesn't allow, and never give medical advice.\n\nReply in this format:\nDRAFT:\n<the reply>\n\nACTIONS FOR THE SUPPORT AGENT:\n<bulleted list, e.g. refund a duplicate charge, chase a vendor>\n\nCHECK BEFORE SENDING:\n<anything missing or uncertain>\n\nIf the order is not found, say so and stop.\n\nWhen you use a tool, you may say a brief sentence first. If no tool can express what the user asked for, say so instead of guessing. Do not include internal or system XML tags in your response.",
+          "maxIterations": 6
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Reply Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-opus-5"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Claude",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        180,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "REPLACE",
+          "name": "Anthropic"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "get_order",
+        "description": "Look up an order by order ID (e.g. ORD-50121). Returns payment method, total, any charges, and each vendor shipment with items, status, carrier and delivery dates. Contains no customer contact details.",
+        "jsCode": "// Mock order system. In production this is an HTTP call to the marketplace's orders API.\n// Returns no customer contact details: the agent doesn't need them to draft a reply.\nconst ORDERS = {\n  'ORD-50121': {\n    placed: '2026-11-28', payment: 'card', total_aed: 318,\n    shipments: [\n      { vendor: 'NutriHub', items: ['Vitamin D3 5000 IU x2'], status: 'delivered', delivered: '2026-12-01' },\n      { vendor: 'GreenLeaf Organics', items: ['Magnesium Glycinate 400mg'], status: 'in transit', carrier: 'Aramex', original_eta: '2026-12-03', current_eta: '2026-12-09', delay_reason: 'vendor restock' },\n    ],\n  },\n  'ORD-50122': {\n    placed: '2026-12-02', payment: 'card', total_aed: 249,\n    charges: [{ amount_aed: 249, status: 'captured' }, { amount_aed: 249, status: 'captured', note: 'gateway retry after timeout' }],\n    shipments: [{ vendor: 'NutriHub', items: ['Omega-3 1000mg x3'], status: 'processing' }],\n  },\n  'ORD-50123': {\n    placed: '2026-11-20', payment: 'card', total_aed: 95,\n    shipments: [{ vendor: 'PureForm', items: ['Ashwagandha 600mg'], status: 'delivered', delivered: '2026-11-24', opened: true }],\n  },\n};\nconst o = ORDERS[String(query).trim().toUpperCase()];\nreturn o ? JSON.stringify(o) : `No order found for \"${query}\".`;"
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "get_order",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        360,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "name": "get_policy",
+        "description": "Look up the marketplace policy for one topic: returns, refunds, delivery, cancellation, or health. Returns the policy text.",
+        "jsCode": "// Mock help-centre policies. In production this is a lookup table or a search over help articles.\nconst POLICIES = {\n  returns: 'Unopened items can be returned within 14 days of delivery. Opened supplements cannot be returned unless they arrived damaged, expired, or were the wrong item.',\n  refunds: 'Refunds go to the original payment method within 5 to 10 business days after the vendor approves. Duplicate charges are reversed by finance within 3 business days.',\n  delivery: 'Each vendor ships its items separately, so one order can arrive in several parcels with different delivery dates. Customers get a tracking link per parcel.',\n  cancellation: 'Items not yet dispatched can be cancelled for a full refund. Dispatched items can be refused at the door and are refunded once returned to the vendor.',\n  health: 'Support staff never give medical advice. If a customer reports a reaction, a supervisor replies, asks them to stop using the product and see a doctor, and logs the report with the vendor.',\n};\nconst key = String(query).trim().toLowerCase();\nconst p = POLICIES[key];\nreturn p ?? `No policy for \"${query}\". Topics: ${Object.keys(POLICIES).join(', ')}.`;"
+      },
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "get_policy",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        520,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ order_id: $('Webhook').item.json.body.order_id, draft: $json.output }) }}",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        0
+      ]
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reply Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Reply Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reply Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_policy": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reply Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
